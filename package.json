@@ -1,0 +1,16 @@
+{
+  "name": "ani365plugin",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "fp-plugin dev",
+    "build": "fp-plugin build",
+    "check": "fp-plugin check",
+    "pack": "fp-plugin pack",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@frameplayer/plugin": "0.1.0-beta.11"
+  }
+}

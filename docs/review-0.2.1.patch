@@ -1,0 +1,108 @@
+diff --git a/tests/plugin.test.ts b/tests/plugin.test.ts
+--- a/tests/plugin.test.ts
++++ b/tests/plugin.test.ts
+@@ -490,3 +490,104 @@
+   expect(Object.keys(ru).sort()).toEqual(Object.keys(en).sort());
+   expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
+ });
++
++// Review of the incoming 0.2.1 tree. Uses only this file's mock service.
++scenario('review 01: retain the account opt-out on upgrade from 0.2.0',
++  { storage: { 'syncWatched.7': false } }, async (run, { sent }) => {
++    const event = { key: '25:2', source: '7', session: 101 };
++    await run.open({ key: event.key, source: event.source });
++    for (const type of ['started', 'ended', 'stopped'] as const) await run.playback({ type, ...event });
++    expect(sent('/watched')).toEqual([]);
++  });
++
++scenario('review 02: a click on an earlier episode should not silently reset the entire season', {}, async (run, { state }) => {
++  state.entry = { status: 'completed', episodes: 2, score: 9 };
++  const page = await title(run, 'list');
++  await page.choose('select', '1', run.strings.episode);
++  await settled(run, page);
++  await page.press('button', run.strings.unmarkEpisode);
++  await run.until(() => !page.find('select', run.strings.myList).props.disabled);
++  expect(state.entry).toMatchObject({ status: 'completed', episodes: 2 });
++});
++
++scenario('review 03: a rejected player.open should preserve the last working studio', {
++  withhold: ['player.open'],
++  storage: { 'last.7.25': { episode: 2, translation: 21, type: 'voiceRu', author: 'Studio 1', quality: 0 } },
++}, async run => {
++  const page = await title(run);
++  await page.choose('select', '22', run.strings.studio);
++  await page.press('button', run.strings.play);
++  await run.until(() => page.find('text', run.strings['error.player']));
++  expect(run.storage['last.7.25']).toMatchObject({ translation: 21 });
++});
++
++scenario('review 04: creating a title should start with POST, without a failed PATCH', {}, async (run, { state, sent }) => {
++  state.entry = null;
++  const page = await title(run, 'catalog');
++  await page.choose('select', 'watching', run.strings.myList);
++  await run.until(() => state.entry?.status === 'watching');
++  expect(sent('me/anime-list').filter(c => c.includes(' '))).toEqual(['POST me/anime-list']);
++});
++
++scenario('review 05: native menu changes should reach the parked episode page', {}, async run => {
++  const page = await title(run, 'next');
++  await page.press('button', run.strings.play);
++  await run.until(() => run.opened.length === 1);
++  const event = { key: '25:2', source: '7' };
++  await run.playback({ ...event, type: 'started', session: 1 });
++  expect(await run.open({ ...event, variant: '22' })).toMatchObject({ variant: '22' });
++  await run.playback({ ...event, type: 'stopped', session: 1, replacedBy: 2 });
++  await run.playback({ ...event, type: 'started', session: 2, replaces: 1 });
++  await run.playback({ ...event, type: 'stopped', session: 2 });
++  await settled(run, page);
++  expect(run.storage['last.7.25']).toMatchObject({ translation: 22 });
++  expect(page.find('select', run.strings.studio).props.value).toBe('22');
++});
++
++scenario('review 06: preserve the 0.2.0 unwatched tab and catalog shelves', {}, async run => {
++  const page = await run.mount();
++  await run.until(() => page.find('card'));
++  const tabs = page.find('tabs').props.choices.map((choice: { value: string }) => choice.value);
++  await page.choose('tabs', 'catalog');
++  await run.until(() => page.find('card'));
++  expect({ tabs, shelves: page.all('shelf').length }).toMatchObject({
++    tabs: expect.arrayContaining(['unwatched', 'next', 'list', 'catalog', 'airing']), shelves: 4,
++  });
++});
++
++scenario('review 07: after a failed switch, count the restored stream and retain its studio', {}, async (run, { sent }) => {
++  const e = { key: '25:1', source: '7' };
++  expect(await run.open(e)).toMatchObject({ variant: '11' });
++  await run.playback({ ...e, type: 'started', session: 1 });
++  expect(await run.open({ ...e, variant: '12' })).toMatchObject({ variant: '12' });
++  await run.playback({ ...e, type: 'stopped', session: 1, replacedBy: 2 });
++  // Frame Player goBack starts a third session for the original stream without another fpOpen.
++  await run.playback({ ...e, type: 'stopped', session: 2, replacedBy: 3 });
++  await run.playback({ ...e, type: 'started', session: 3, replaces: 2 });
++  await run.playback({ ...e, type: 'ended', session: 3 });
++  await run.playback({ ...e, type: 'stopped', session: 3 });
++  const next = await run.open({ key: '25:2', source: '7' });
++  expect({ reports: sent('/watched'), next }).toMatchObject({
++    reports: ['POST translations/11/watched'], next: { variant: '21' },
++  });
++});
++
++scenario('review 08: request confirmation before removing an entry from the status menu', {}, async (run, { sent }) => {
++  const page = await title(run, 'list');
++  await page.choose('select', 'none', run.strings.myList);
++  await run.until(() => !page.find('select', run.strings.myList).props.disabled);
++  expect(sent('DELETE')).toHaveLength(0);
++});
++
++scenario('review 09: a successful native switch counts the new studio and keeps it for the next episode', {}, async (run, { sent }) => {
++  const e = { key: '25:1', source: '7' };
++  expect(await run.open(e)).toMatchObject({ variant: '11' });
++  await run.playback({ ...e, type: 'started', session: 1 });
++  expect(await run.open({ ...e, variant: '12' })).toMatchObject({ variant: '12' });
++  await run.playback({ ...e, type: 'stopped', session: 1, replacedBy: 2 });
++  await run.playback({ ...e, type: 'started', session: 2, replaces: 1 });
++  await run.playback({ ...e, type: 'ended', session: 2 });
++  await run.playback({ ...e, type: 'stopped', session: 2 });
++  expect(sent('/watched')).toEqual(['POST translations/12/watched']);
++  expect(await run.open({ key: '25:2', source: '7' })).toMatchObject({ variant: '22' });
++});

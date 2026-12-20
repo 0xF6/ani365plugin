@@ -1,0 +1,12 @@
+<!-- Drawn after the Anime 365 eye, in lighter greens for the player's dark ground and with fewer lashes, to be read at 15 px.
+     icon.png is made from it: resvg -w 128 -h 128 icon.svg icon.png -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <path fill="#fff" d="M20 84C14 64 20 45 40 38H95L112 56C113 68 113 76 111 84L88 97 60 103 27 97Q21 92 20 84Z"/>
+  <path fill="#b4d422" d="M33 43C24 60 27 86 45 100L80 97C92 90 98 80 98 68L84 46 50 38Z"/>
+  <path fill="#fff" d="M51 38L48 50 62 66 84 77Q92 79 98.5 68L106 56V40Z"/>
+  <circle cx="63" cy="68" r="24" fill="#fff"/>
+  <circle cx="63" cy="68" r="21" fill="#1b5e20"/>
+  <circle cx="49" cy="77" r="5.5" fill="#fff"/>
+  <path fill="#43a047" d="M12 29H56L72 28 64 20C82 24 96 30 114 30L112 35 127 37 117 43 127 53 115 51 121 64 108 62C107 49 92 43 64 43C38 43 22 49 19 62C18 69 19 75 21 82C17 74 11 69 2 65C8 60 13 55 14 51L0 50C8 48 15 45 18 42L3 41C11 39 18 37 22 34Z"/>
+  <path fill="#43a047" d="M24 93C40 98 70 97 88 92C98 89 104 83 110 81L127 80 119 86 125 93 112 91 116 99 102 96 106 107C94 102 88 101 80 101C60 103 34 108 24 93Z"/>
+</svg>
