@@ -1,6 +1,6 @@
 {
   "name": "ani365plugin",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,6 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@frameplayer/plugin": "0.1.0-beta.11"
+    "@frameplayer/plugin": "0.1.0-beta.17"
   }
 }

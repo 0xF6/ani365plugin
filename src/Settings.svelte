@@ -4,17 +4,24 @@
   import { pastedToken, site, tokenPage } from './api';
   import { dayName } from './media';
   import { clearPlayback, nowPlaying } from './playback';
-  import { changeOption, options, syncEnabled } from './options.svelte';
+  import { changeOption, listOption, options } from './options.svelte';
   import NowPlaying from './NowPlaying.svelte';
 
   let { kind, wide = false }: Partial<ViewProps> & { wide?: boolean } = $props();
   const hears = app.allowed('playback');
   const canBrowse = app.allowed('browser');
+  // Versions before beta.113 leave the new copy control blank.
+  const beta = /^2\.0\.0-beta\.(\d+)/.exec(app.version);
+  const canCopy = !beta || Number(beta[1]) >= 113;
+  const listControls = [
+    { option: 'syncWatched', hint: 'syncHint' },
+    { option: 'autoAdd', hint: 'addHint' },
+  ] as const;
   let method = $state('email');
   let error = $state('');
   let attempt = $state(0);
   let browserLink = $state('');
-  let sync = $state<boolean>();
+  let list = $state<{ syncWatched: boolean; autoAdd: boolean }>();
   let opening = $state(false);
   let syncError = $state(false);
 
@@ -23,11 +30,12 @@
     const id = account.user?.id;
     if (!id || !hears) return;
     let active = true;
-    sync = undefined;
+    list = undefined;
     syncError = false;
-    syncEnabled(id).then(value => {
-      if (active) sync = value;
-    }).catch(() => { if (active) syncError = true; });
+    Promise.all([listOption(id, 'syncWatched'), listOption(id, 'autoAdd')])
+      .then(([syncWatched, autoAdd]) => {
+        if (active) list = { syncWatched, autoAdd };
+      }).catch(() => { if (active) syncError = true; });
     return () => { active = false; };
   });
 
@@ -67,7 +75,9 @@
   {/if}
   {#if !canBrowse || browserLink === url}
     {#if browserLink === url}<fp-text size="s" tone="muted">{t('browserFailed')}</fp-text>{/if}
-    {#if url.length <= 64}
+    {#if canCopy}
+      <fp-copy value={url} {label} />
+    {:else if url.length <= 64}
       <fp-code value={url} {label} />
     {:else}
       <fp-input {label} kind="url" value={url} hint={t('copyAddress')} />
@@ -99,8 +109,11 @@
     </fp-row>
     {#if account.error}<fp-text tone="error">{t(account.error)}</fp-text>{/if}
     <fp-divider />
-    <fp-switch label={t('syncWatched')} hint={t(hears ? 'syncHint' : 'mark.denied')} checked={hears && !!sync}
-      disabled={!hears || sync === undefined || options.saving} onchange={e => changeOption(e.checked, user.id)} />
+    {#each listControls as { option, hint }}
+      <fp-switch label={t(option)} hint={t(hears ? hint : 'mark.denied')}
+        checked={hears && !!list?.[option]} disabled={!hears || !list || options.saving}
+        onchange={e => changeOption(e.checked, { user: user.id, option })} />
+    {/each}
     <fp-switch label={t('openings')} hint={t('openings.hint')} checked={options.openings}
       disabled={options.saving} onchange={e => changeOption(e.checked)} />
     {#if syncError || options.error}<fp-text tone="error">{t('error.storage')}</fp-text>{/if}

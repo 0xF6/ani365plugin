@@ -5,7 +5,7 @@
     "": {
       "name": "ani365plugin",
       "devDependencies": {
-        "@frameplayer/plugin": "0.1.0-beta.11",
+        "@frameplayer/plugin": "0.1.0-beta.17",
       },
     },
   },
@@ -62,7 +62,7 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
 
-    "@frameplayer/plugin": ["@frameplayer/plugin@0.1.0-beta.11", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "esbuild": "0.28.2", "svelte": "5.59.0", "svelte-check": "^4.7.8", "typescript": "^6" }, "bin": { "fp-plugin": "bin/fp-plugin.mjs" } }, "sha512-/yq4oR51axUvjdyI61wrDRW6ZuzOEMjSRJkAp5fusUIXUj0NqqleHoNm86uosJKjcmy60dM5/Qnh2hXlXCRs6Q=="],
+    "@frameplayer/plugin": ["@frameplayer/plugin@0.1.0-beta.17", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "esbuild": "0.28.2", "svelte": "5.59.0", "svelte-check": "^4.7.8", "typescript": "^6" }, "bin": { "fp-plugin": "bin/fp-plugin.mjs" } }, "sha512-ofJA50vBrbE+Zgsifrapil4PouWI5vKxqTldRLeJpFl0YiclnZDT7Cpg0xuaLHKet4WSahXMjtOM3vAK56K5qg=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 

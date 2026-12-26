@@ -1,9 +1,10 @@
 import { app, log, player, requestOrigin, storage, type Film, type PlaybackEvent, type Plugin, type Refusal } from '@frameplayer/plugin';
 import { get, writable } from 'svelte/store';
-import { account, authenticated, subscriber } from './account.svelte';
+import { account, subscriber } from './account.svelte';
 import { api, ApiError, errorKey } from './api';
 import { author, countsForProgress, filmKey, makeFilm, parseKey, preferred, ranked, type Preference, type Selection } from './media';
-import { options, syncEnabled } from './options.svelte';
+import { options } from './options.svelte';
+import { Viewing } from './viewing';
 
 const prefKey = (userId: number, seriesId: number) => `last.${userId}.${seriesId}`;
 
@@ -142,6 +143,8 @@ export interface Opening {
   pick: Selection;
   session?: number;
   position?: number;
+  duration?: number;
+  viewing?: Viewing;
   attempt: number;
   started?: boolean;
   // A failed handover can return to this selection without calling open again.
@@ -167,7 +170,10 @@ function sameFilm(item: Opening | undefined, film: { key: string; source?: strin
 
 function track(item: Opening, previous?: Opening) {
   if (!app.allowed('playback')) return;
-  if (previous && sameFilm(previous, item)) item.fallback = previous.pick;
+  if (previous && sameFilm(previous, item)) {
+    item.fallback = previous.pick;
+    item.viewing = previous.viewing;
+  }
   pending = item;
 }
 
@@ -224,7 +230,7 @@ export async function reopen(request: Parameters<NonNullable<Plugin['open']>>[0]
 function match(event: PlaybackEvent): Opening | undefined {
   const active = get(nowPlaying);
   if (active?.session === event.session && sameFilm(active, event)) return active;
-  if (event.session < newest || !pending || !sameFilm(pending, event)) return;
+  if (event.session <= newest || !pending || !sameFilm(pending, event)) return;
   if (pending.session !== undefined && pending.session !== event.session) return;
   const item = pending;
   pending = undefined;
@@ -237,38 +243,24 @@ export async function playback(event: PlaybackEvent) {
   if (!app.allowed('playback') || String(account.user?.id) !== event.source) return;
   const item = match(event);
   if (!item) return;
+  if (Number.isFinite(event.duration) && event.duration > 0) item.duration = event.duration;
+  const duration = item.duration ?? item.pick.track.duration;
   if (event.type === 'stopped') {
     const next = event.replacedBy;
     if (next !== undefined && next > newest) {
       if (pending && sameFilm(pending, event)) {
         pending.session = next;
         pending.fallback = item.pick;
+        pending.viewing = item.viewing;
       } else if (item.fallback && !item.started) {
         // mpv rejected B. The player creates a fresh session for A itself.
-        pending = { key: item.key, source: item.source, session: next, pick: item.fallback, attempt: 0 };
+        pending = { key: item.key, source: item.source, session: next, pick: item.fallback, attempt: 0, viewing: item.viewing };
       }
     }
-    if (get(nowPlaying) === item) nowPlaying.set(undefined);
-    return;
   }
-  if (event.type === 'ended') {
+  if (event.type === 'stopped' || event.type === 'ended') {
     if (get(nowPlaying) === item) nowPlaying.set(undefined);
-    const { series, episode } = item.pick;
-    if (!item.started || !countsForProgress(episode) || account.busy ||
-        (series.type && series.type !== episode.episodeType)) return;
-    const user = Number(item.source);
-    try {
-      if (!await syncEnabled(user) || account.user?.id !== user || account.busy) return;
-    } catch {
-      account.error = 'error.storage';
-      return;
-    }
-    try {
-      await authenticated(token => api.markWatched(token, item.pick.track.id));
-      account.listVersion++;
-    } catch {
-      account.error = 'error.watched';
-    }
+    if (item.started) await item.viewing?.report(event, item.pick.track, duration);
     return;
   }
   if (event.type === 'failed') {
@@ -286,10 +278,15 @@ export async function playback(event: PlaybackEvent) {
   }
   if (Number.isFinite(event.position) && event.position >= 0) item.position = event.position;
   if (event.type === 'started') {
+    const { series, episode } = item.pick;
+    if (countsForProgress(episode) && (!series.type || series.type === episode.episodeType)) {
+      item.viewing ??= new Viewing(Number(item.source), series.id);
+    }
     item.started = true;
     item.fallback = undefined;
-    await commit(item);
+    await Promise.all([commit(item), item.viewing?.start()]);
   } else {
     nowPlaying.set(item);
+    if (item.started && event.type !== 'track') await item.viewing?.report(event, item.pick.track, duration);
   }
 }

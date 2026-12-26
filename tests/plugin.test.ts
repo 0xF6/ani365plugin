@@ -2,137 +2,7 @@
 import { expect, test } from 'bun:test';
 import { startPlugin } from '@frameplayer/plugin/test';
 import { site, tokenPage } from '../src/api';
-
-type Run = Awaited<ReturnType<typeof startPlugin>>;
-const secretKey = 'anime365.access';
-
-function service() {
-  const token = crypto.randomUUID();
-  const state = {
-    token, userId: 7, premium: true, denied: false, loggedIn: true, down: false,
-    /** Only one of the studios has the episodes. */
-    single: false,
-    captions: '/captions.ass',
-    /** Answers wait for it. */
-    hold: undefined as Promise<void> | undefined,
-    entry: { status: 'watching', episodes: 1, score: 0 } as Record<string, any> | null,
-    calls: [] as string[],
-    searches: [] as URLSearchParams[],
-    failMovies: false,
-    bodies: [] as any[],
-  };
-  const series = {
-    id: 25, titles: { ru: 'Тестовый сериал', romaji: 'Series' }, typeTitle: 'ТВ', type: 'tv', myAnimeListId: 52991,
-    myAnimeListScore: 8.73, year: 2026, numberOfEpisodes: 2, isAiring: 1,
-    genres: [{ id: 4, title: 'Комедия' }, { id: 10, title: 'Фэнтези' }],
-    posterUrl: site + '/posters/25.jpg', posterUrlSmall: site + '/posters/small.jpg',
-    episodes: [1, 2].map(n => ({
-      id: n, episodeFull: n + ' серия', episodeInt: n, episodeType: 'tv', seriesId: 25, isActive: 1, isFirstUploaded: 1,
-    })),
-  };
-  const personal = { id: 25, title: series.titles.ru, posterUrl: series.posterUrl };
-  const queue = [{ series: personal, episode: series.episodes[1], displayDate: { text: 'Сегодня' }, status: 'watching' }];
-  const titles = new Map([[series.id, series]]);
-  const tracks = (episodeId: number) => ['subRu', 'voiceRu', 'voiceRu'].map((type, i) => ({
-    id: episodeId * 10 + i, episodeId, seriesId: 25, isActive: 1, type, typeKind: type.slice(0, -2), typeLang: 'ru',
-    authorsSummary: 'Studio ' + i, priority: 10 - i, height: 1080, duration: 1430,
-  }));
-  const ok = (data: unknown) => Response.json({ data });
-  const fail = (code: number, status = code) => Response.json({ error: { code } }, { status });
-  const entry = () => ({ ...state.entry, seriesId: 25, series: personal });
-
-  async function fetch(url: string, init?: RequestInit) {
-    const { pathname, searchParams, origin } = new URL(url);
-    const path = pathname.slice('/api/'.length);
-    const method = init?.method ?? 'GET';
-    state.calls.push((method === 'GET' ? '' : method + ' ') + path);
-    await state.hold;
-    if (state.down) throw new Error('offline');
-    if (origin !== site || init?.redirect !== 'error') throw new Error('Unexpected request');
-    if (path === 'login') {
-      if (!searchParams.get('app') || !searchParams.get('password') || !searchParams.get('email')) return fail(403, 200);
-      return ok({ access_token: token });
-    }
-    if (path === 'series') {
-      state.searches.push(searchParams);
-      if (state.failMovies && searchParams.get('type') === 'movie') return fail(503);
-      if (searchParams.get('query') === 'пагинация' && searchParams.get('offset') === '0') {
-        return ok(Array.from({ length: 101 }, (_, i) => ({ ...series, id: 100 + i, genres: series.genres.slice(0, 1) })));
-      }
-      return ok(searchParams.get('query') === 'пусто' ? [] : [series]);
-    }
-    if (path === 'translations') {
-      const recent = { series, episode: series.episodes[1] };
-      return ok([recent, recent, { series, episode: { ...series.episodes[0], episodeType: 'preview' } }]);
-    }
-    if (path.startsWith('series/')) return ok(titles.get(Number(path.split('/')[1])));
-    if (path.startsWith('episodes/')) {
-      const id = Number(path.split('/')[1]);
-      return ok({ id, translations: state.single ? [tracks(id)[1]] : tracks(id) });
-    }
-    if (searchParams.get('access_token') !== token) return fail(403);
-    if (path === 'me') return ok({ isLogined: state.loggedIn, isPremium: state.premium, id: state.userId, name: 'Viewer', premiumUntil: '2027-01-31 00:00:00' });
-    if (path === 'me/watch-next') {
-      const start = Number(searchParams.get('offset'));
-      return ok(queue.slice(start, start + Number(searchParams.get('limit'))));
-    }
-    if (path === 'me/anime-list' && method === 'GET') return ok(state.entry ? [entry()] : []);
-    if (path.startsWith('me/anime-list')) {
-      const values = init?.body ? JSON.parse(String(init.body)) : undefined;
-      if (values) state.bodies.push(values);
-      if (method === 'POST') {
-        if (state.entry) return fail(409);
-        state.entry = { episodes: 0, score: 0, ...values };
-        return ok(entry());
-      }
-      if (!state.entry) return fail(404);
-      if (method === 'DELETE') state.entry = null;
-      if (method === 'PATCH') {
-        if (values.score === 1) return fail(422);
-        Object.assign(state.entry!, values);
-        if (state.entry!.episodes === series.numberOfEpisodes) state.entry!.status = 'completed';
-      }
-      return ok(state.entry ? entry() : { seriesId: 25, deleted: true });
-    }
-    if (path.startsWith('translations/embed/')) {
-      if (state.denied) return fail(403, 200);
-      return ok({
-        stream: [720, 1080].map(height => ({ height, urls: ['', '-mirror'].map(m => `${site}/video/${height}${m}`) })),
-        subtitlesUrl: state.captions,
-      });
-    }
-    if (path.endsWith('/watched') && method === 'POST') {
-      state.entry = { score: 0, status: 'watching', ...state.entry, episodes: Math.floor(Number(path.split('/')[1]) / 10) };
-      return ok({ userRate: entry() });
-    }
-    throw new Error('Unexpected endpoint ' + path);
-  }
-  const sent = (part: string) => state.calls.filter(c => c.includes(part));
-  return { state, fetch, sent, series, queue, titles };
-}
-
-type Service = ReturnType<typeof service>;
-type Options = NonNullable<Parameters<typeof startPlugin>[0]>;
-
-function scenario(name: string, options: Options & { guest?: boolean }, body: (run: Run, api: Service) => Promise<void>) {
-  test(name, async () => {
-    const api = service();
-    const { guest, ...rest } = options;
-    const run = await startPlugin({
-      locale: 'ru', fetch: api.fetch, secrets: guest ? {} : { [secretKey]: api.state.token }, ...rest,
-    });
-    try {
-      await body(run, api);
-      expect(run.errors).toEqual([]);
-      // Nothing private is written down anywhere but the keychain.
-      const written = JSON.stringify([run.storage, run.log]);
-      expect(written).not.toContain('https://');
-      expect(written).not.toContain(api.state.token);
-    } finally {
-      await run.stop();
-    }
-  });
-}
+import { scenario, secretKey, service, type Run } from './fixture';
 
 /** The title's page has everything in its controls. */
 const settled = (run: Run, page: Awaited<ReturnType<Run['mount']>>) =>
@@ -268,7 +138,7 @@ scenario('a neighbour is given for its sound in the smallest stream, unless swit
   expect(await run.open({ key: '25:2', source: '7', prepare: true })).toBeUndefined();
 });
 
-scenario('"up next" plays from its card, and only a finished episode is marked, once', {}, async (run, { sent }) => {
+scenario('"up next" plays from its card and marks once on completion with no position data', {}, async (run, { sent }) => {
   const page = await run.mount();
   await page.choose('tabs', 'next');
   const card = await run.until(() => page.find('card'));
@@ -380,6 +250,7 @@ scenario('without playback events the settings say why episodes are not marked',
   const mark = await run.until(() => page.find('switch', run.strings.syncWatched));
   expect(mark.props).toMatchObject({ disabled: true, hint: run.strings['mark.denied'] });
   expect(mark.props.checked).toBeFalsy();
+  expect(page.find('switch', run.strings.autoAdd).props.disabled).toBeTrue();
 });
 
 scenario('a title opens in its final shape, and the controls are filled in as the answers come', {}, async (run, { state }) => {
@@ -641,6 +512,7 @@ scenario('browser sign-in opens the official pages and accepts the full token re
   await page.press('button', s.getToken);
   expect(run.external).toEqual([site + '/users/login', tokenPage]);
   expect(page.query('input', { kind: 'url' })).toBeNull();
+  expect(page.query('copy')).toBeNull();
   expect(page.query('text', s.browserHint)).toBeNull();
   expect(sent('login')).toHaveLength(0);
   await page.type('input', JSON.stringify({ data: { access_token: state.token } }), s.tokenLabel);
@@ -650,20 +522,20 @@ scenario('browser sign-in opens the official pages and accepts the full token re
   expect(sent('me')).toHaveLength(1);
 });
 
-scenario('the complete token URL is selectable when the OS browser rejects a launch', {
+scenario('the complete token URL has a native Copy button when the OS browser rejects a launch', {
   guest: true, openExternal: () => { throw new Error('test browser unavailable'); },
 }, async run => {
   const page = await run.mount({ kind: 'settings' });
   await page.choose('tabs', 'token');
   await page.press('button', run.strings.getToken);
-  const field = await run.until(() => page.find('input', { kind: 'url' }));
+  const field = await run.until(() => page.find('copy', run.strings.getToken));
   expect(field.props.value).toBe(tokenPage);
   expect(field.props.value.length).toBeGreaterThan(64);
   expect(page.find('text', run.strings.browserFailed)).toBeTruthy();
   expect(page.query('text', run.strings.browserHint)).toBeNull();
   expect(page.query('text', tokenPage)).toBeNull();
   await page.choose('tabs', 'email');
-  expect(page.query('input', { kind: 'url' })).toBeNull();
+  expect(page.query('copy')).toBeNull();
 });
 
 scenario('a host without browser permission offers addresses and can still sign in', {
@@ -673,8 +545,8 @@ scenario('a host without browser permission offers addresses and can still sign 
   const s = run.strings;
   await page.choose('tabs', 'token');
   expect(page.query('button', s.getToken)).toBeNull();
-  expect(page.find('code', s.siteLogin).props.value).toBe(site + '/users/login');
-  expect(page.find('input', { kind: 'url' }).props.value).toBe(tokenPage);
+  expect(page.find('copy', s.siteLogin).props.value).toBe(site + '/users/login');
+  expect(page.find('copy', s.getToken).props.value).toBe(tokenPage);
   expect(run.external).toHaveLength(0);
   for (const token of [tokenPage, '{"error":{"code":403}}', '{"data":', '<html>']) {
     await page.fire('form', 'submit', { values: { token } });
