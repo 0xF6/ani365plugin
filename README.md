@@ -8,8 +8,8 @@
   <a href="https://frameplayer.app/plugins/install#0xF6/ani365plugin"><img src="https://frameplayer.app/plugins/install-button.svg" alt="Установить в Frame Player 2" height="44"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/0xF6/ani365plugin/releases/download/v0.4.0/co.ani365-0.4.0.fpplugin">Скачать .fpplugin</a> ·
-  <a href="https://github.com/0xF6/ani365plugin/releases/latest">Что нового</a>
+  <a href="https://github.com/0xF6/ani365plugin/releases/latest">Скачать последний .fpplugin</a> ·
+  <a href="https://github.com/0xF6/ani365plugin/releases">История версий</a>
 </p>
 
 <p align="center">
@@ -120,6 +120,8 @@
 
 ## Разработка
 
+[![Сборка и тесты](https://github.com/0xF6/ani365plugin/actions/workflows/release.yml/badge.svg?branch=master)](https://github.com/0xF6/ani365plugin/actions/workflows/release.yml)
+
 Для сборки нужны [Bun](https://bun.sh/) версии 1.4 или новее и Git. Проект использует [SDK Frame Player](https://frameplayer.app/plugins/docs) и Svelte.
 
 ```sh
@@ -146,6 +148,19 @@ bun test tests/service.live.test.ts
 ```
 
 Тест с подпиской запускается только при наличии `ANI365_LIVE=1` и `ANI365_TOKEN` в окружении. Команда `bun run pack` создаёт установочный пакет в `dist/` и печатает хеш, который проверяет плеер.
+
+### Сборка и выпуск через GitHub Actions
+
+[Сборка](.github/workflows/release.yml) запускается при каждом пуше в ветку и при создании или обновлении PR. Она проверяет версии и манифест, запускает проверку типов и автономные тесты, затем собирает `.fpplugin`. Пакет доступен в артефакте `frameplayer-plugin` на странице запуска в течение 7 дней. Через **Actions → Plugin CI and release → Run workflow** можно повторить сборку без публикации.
+
+Чтобы выпустить новую версию, укажите её без префикса `v` в [plugin.json](plugin.json) и [package.json](package.json). Отправьте изменения в `master` и дождитесь успешной проверки. На проверенном коммите создайте и отправьте тег, например
+
+```sh
+git tag v0.4.1
+git push origin v0.4.1
+```
+
+Только пуш тега `v*` запускает публикацию. Версия тега должна совпадать с обоими файлами. GitHub Actions повторяет проверки на теге и публикует в [Releases](https://github.com/0xF6/ani365plugin/releases) один проверенный пакет с хешем Frame Player в описании. Предварительные версии вроде `v0.5.0-beta.1` и исправления для старых версий не заменяют последний стабильный релиз. Для выпуска используется встроенный `GITHUB_TOKEN`. Токен Аниме 365 не требуется.
 
 [Обращения по API Frame Player](docs/frame-player-api-issues.md) · [Разбор изменений 0.2.1](docs/review-0.2.1.md) · [Сообщить о проблеме](https://github.com/0xF6/ani365plugin/issues/new)
 
